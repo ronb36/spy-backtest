@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.6</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.7</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -805,7 +805,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.6';
+const APP_VERSION = 'v7.14.7';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -2716,6 +2716,20 @@ function _evalOpenNow(live, pend, maps, asOf) {
   return { live: liveSide, sim: simSide, same: same };
 }
 
+// v7.14.7 — OPEN NOW label: say WHAT differs. Live sells the scan's #1
+// (S74), so a different contract now comes from timing and marks (live rolls
+// intraday; the sim chooses on the day bar), not from a higher-strike choice.
+function _evalOpenDiff(on) {
+  if (!on.live || !on.sim) return (on.live ? 'sim' : 'live') + ' is flat';
+  const L = on.live.pos, S = on.sim.pos;
+  const ds = Number(L.strike) !== Number(S.strike), de = L.expiry !== S.expiry;
+  const what = ds && de ? 'different strike and expiry'
+             : ds ? 'same expiry, different strike'
+             : de ? 'same strike, different expiry'
+             : 'same contract, different entry';
+  return what + ' \u2014 timing/frame (live rolls intraday on the scan\u2019s #1; the sim picks on the day bar)';
+}
+
 function _evalOpenLine(label, side) {
   if (!side) return '    ' + label + ' flat \u2014 no open position';
   const p = side.pos, r = side.read;
@@ -3269,7 +3283,7 @@ function _evalRenderWedge(w, dec) {
          + (pct != null ? ': the wedge BOUNDS ' + pct + '% of it' : '')
          + ' \u2014 bounds, does NOT account for. The wedge prices live fills against', '');
     logMsg('                           live\u0027s OWN contracts; severity compares live to the sim on DIFFERENT'
-         + ' ones, since live selects higher strikes by choice.', '');
+         + ' ones (live rolls intraday on the scan\u2019s #1, the sim on the day bar).', '');  // v7.14.7
   }
   if (w.unpriced.length) {
     logMsg('    ' + w.unpriced.length + ' fill(s) not priceable in the DM on their own date \u2014 EXCLUDED, not zeroed: '
@@ -3504,7 +3518,7 @@ function _evalReport(live, sim, start, ms, full, pend, runs, aud) { // v7.10.18 
     const on = _evalOpenNow(live, pend, maps, _asOf);
     logMsg('  OPEN NOW               as of ' + _asOf + (_asOf !== _lastSpy ? ' (latest DM date with a bar on both sides; ' + _lastSpy + ' has SPY but not both option bars yet)' : '') + (on.same
       ? '  \u00b7  SAME CONTRACT on both sides'
-      : '  \u00b7  DIFFERENT CONTRACT \u2014 selection divergence, expected (live picks higher strikes by choice, S69/S70)'),
+      : '  \u00b7  DIFFERENT CONTRACT \u2014 ' + _evalOpenDiff(on)),  // v7.14.7 — names what differs (S74: live sells the scan's #1)
       on.same ? 'ok' : '');
     logMsg(_evalOpenLine('sim ', on.sim), '');
     logMsg(_evalOpenLine('live', on.live), '');
@@ -3522,7 +3536,7 @@ function _evalReport(live, sim, start, ms, full, pend, runs, aud) { // v7.10.18 
   logMsg('    FRAME: live’s OWN contract on the DM day bar (vw||c) vs the published triggers (decay '
        + STD.decayTrigger + '% · Δ' + STD.deltaThreshold + ' · grace ' + lc.grace + 'd), every day it was held.', '');
   logMsg('           The sim’s frame, not the agent’s intraday mark: a past reading here is a question, not a verdict.', '');
-  logMsg('           Selection is not tested — live picks higher strikes by choice (S69/S70). This asks one thing:', '');
+  logMsg('           Selection: live sells the scan\u2019s #1 (S74); contract differences reflect timing and marks. This asks one thing:', '');  // v7.14.7
   logMsg('           was live’s own position past its own trigger without a close?', '');
   runs = runs || { rows: [], first: null, err: 'not loaded' };
   const _rd = function (r) {
