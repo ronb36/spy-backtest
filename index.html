@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.11</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.12</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -807,7 +807,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.11';
+const APP_VERSION = 'v7.14.12';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -866,15 +866,13 @@ let _coCloseReason    = null;    // v6.15.0 — Cover Only canonical close reaso
 let _pendingAudit = null;        // failed audit write payload for Retry
 let lastResult = null; // cached for price chart roll markers
 let _dmExpiryIndex = {}; // expiry → [contracts] index, rebuilt at start of each simulate()
-let _expFriGate = null;
-// v6.35.0 — POINT-IN-TIME DM MASK (S60 step 1). _pitGate: armed per-simulate from
-// params.pointInTime (URL key ovPit=1). _pitVis: 'expiry_strike' -> first date the
+// v6.35.0 — POINT-IN-TIME DM MASK (S60 step 1). Always on (v6.36.0 default; the
+// ovPit=0 disarm was retired in v7.14.12, Ron S75). _pitVis: 'expiry_strike' -> first date the
 // contract was REACHABLE by a collector pass, derived from DM.spy + data_universe.json.
 // Rule (Ron, S60): the sim sees only what a current STD scan can see — a contract is
 // visible at T iff some day D <= T had it on the ladder with D <= expiry <= D+180.
 // The expiry cap falls OUT of this: firstVisible >= expiry-180 by construction, so
 // firstVisible <= T already implies expiry <= T+180. ONE condition, not two.
-let _pitGate = false;
 let _pitVis  = null;
 // ONE FORMATTER: strike arrives from Supabase as a raw numeric and its JSON
 // serialization is not asserted here. Both the mask writer and the reader
@@ -4193,14 +4191,6 @@ function getMartExpiries() {
   return [...new Set(Object.values(DM.options).map(c => c.expiry))].sort();
 }
 
-// v6.11.0 — Friday-of-month ordinal for an ISO date: F1..F5 → 1..5, non-Friday → 0.
-// Local-time frame ('T00:00:00'), consistent with every other date computation here.
-function fridayOrdinal(iso) {
-  const d = new Date(iso + 'T00:00:00');
-  if (d.getDay() !== 5) return 0;
-  return Math.ceil(d.getDate() / 7);
-}
-
 // Find best contract to roll into: yield-maximizing across all candidates
 // Yield = (entryPremium / SPY) * (365 / DTE) — highest annualized yield wins
 // v6.35.0 — build the visibility map. Mirrors data_collector.py find_nearest_strike
@@ -4240,13 +4230,11 @@ function findNextContract(afterDate, currentSPY, dtePenaltyAnchor, dteFloor, exc
   // naturally down-scored by the penalty formula, not hard-excluded.
   const allExp = getMartExpiries().filter(e => {
     if (e <= afterDate) return false;
-    if (_expFriGate != null && fridayOrdinal(e) !== _expFriGate) return false; // v6.11.0 — expiry-Friday cohort filter (F5 + non-Friday always excluded when armed)
     const dte = Math.round((new Date(e+'T00:00:00') - afterD) / 86400000);
     return dte >= dteFloor;
   });
 
   let bestContract = null, bestYield = -Infinity;
-  let _scratchBest = null; // v6.18.0 — shortest-dated funding candidate, used only when scratch is armed
 
   for (const exp of allExp) {
     const expContracts = _dmExpiryIndex[exp] || [];
@@ -4263,10 +4251,8 @@ function findNextContract(afterDate, currentSPY, dtePenaltyAnchor, dteFloor, exc
       if (c.strike <= currentSPY) continue; // must be OTM
       // v6.35.0 — point-in-time DM mask. Unreachable on this date by a collector
       // pass at or before it => the live scan could not have seen it either.
-      if (_pitGate) {
-        const _fv = _pitVis[_pitKey(c.expiry, c.strike)];
-        if (_fv === undefined || _fv > afterDate) continue;
-      }
+      { const _fv = _pitVis[_pitKey(c.expiry, c.strike)];
+        if (_fv === undefined || _fv > afterDate) continue; }
       // Skip the contract we just closed
       if (excludeKey && (c.expiry + '_' + c.strike) === excludeKey) continue;
       // Skip if entry delta already exceeds threshold — we'd be re-entering same risk
@@ -4337,23 +4323,11 @@ function findNextContract(afterDate, currentSPY, dtePenaltyAnchor, dteFloor, exc
       const candOTM_   = ((c.strike - currentSPY) / currentSPY * 100).toFixed(1);
       logDbg("  Candidate " + exp + " $" + c.strike + " (" + candOTM_ + "% OTM): px=$" + entryPx.toFixed(2) + " net=$" + netCredit.toFixed(2) + " DTE=" + dte + " Δ=" + candDelta_.toFixed(3) + " raw=" + rawYield.toFixed(1) + "% adj=" + adjYield.toFixed(1) + "%");
 
-      if (_scratchGate && _scratchArmed) {
-        // v6.18.0 — SCRATCH: among candidates that FUND the cover, take the shortest-dated one.
-        // Tie-break on adjYield so an equal-DTE pair still picks the better contract.
-        if (!_scratchBest || dte < _scratchBest.dte || (dte === _scratchBest.dte && adjYield > _scratchBest.yld)) {
-          _scratchBest = { dte, yld: adjYield, c };
-        }
-      } else if (scoreYield > bestYield) { bestYield = scoreYield; bestContract = c; } // v6.17.0 — basis-dependent
+      if (scoreYield > bestYield) { bestYield = scoreYield; bestContract = c; } // v6.17.0 — basis-dependent
     }
     if (debitSkips) logDbg("  ✗ " + exp + ": " + debitSkips + " unpriceable candidate(s) skipped (no px)"); // v5.4.2 · v6.38.0 — was the net-credit filter
   }
 
-  if (_scratchGate && _scratchArmed && _scratchBest) { // v6.18.0 — scratch overrides the ranked pick on delta-stop rolls
-    bestContract = _scratchBest.c;
-    bestYield    = _scratchBest.yld;
-    logDbg('  ↳ SCRATCH (delta-stop): shortest funding contract ' + _scratchBest.c.expiry + ' $' + _scratchBest.c.strike
-      + ' DTE=' + _scratchBest.dte + ' adjYld=' + _scratchBest.yld.toFixed(1) + '%');
-  }
   if (bestContract) {
     const bestDTE_   = Math.round((new Date(bestContract.expiry+'T00:00:00') - new Date(afterDate+'T00:00:00')) / 86400000);
     const bestDelta_ = callDelta(currentSPY, bestContract.strike, bestDTE_, realVix, 4.5); // v5.14.0 — display matches filter frame
@@ -4501,7 +4475,6 @@ function updateInitPosition() {
 
 // ── Core simulation ────────────────────────────────────────────────────────
 async function simulate(p) {
-  _scratchGate  = p.scratchRoll ?? null; // v6.18.0 — embedded identity
   const _fillAt = (p.fillAt === 0) ? null : 4; // v7.12.0 — m7.7.0: A4 IS THE DEFAULT; 0 = legacy VWAP fills · v7.14.0 — Test A (1–3) retired: anything else ≡ default
   let _a4Sale_ = null; // v7.11.0 — A4: the decay buy-back's moment, handed to the same-day sale
   const { decayTrigger, dteFloor, deltaThreshold, dtePenaltyAnchor = 45, shares, defHorizon = 0 } = p; // v6.14.0 — otmFixed removed from the sim: no consumer remained // v6.5.0 — vixGate removed (retired on evidence, S33; inert at 0 since) // v6.3.0 — defense horizon; 0 = off ≡ full DTE
@@ -4518,17 +4491,7 @@ async function simulate(p) {
   // the incumbent; pinning entry explicitly is what decouples).
   const entryCap_    = (p.entryDeltaCap ?? deltaThreshold);
   const entryDteMin_ = (p.entryDteMin   ?? dteFloor);
-  // v6.11.0 — expiry-Friday cohort filter (sandbox research key only; validated
-  // upstream in runSimulation). Set UNCONDITIONALLY every run so a prior
-  // sandbox run can never leak the gate into a later plain run. null = identity.
-  _expFriGate = (p.expiryFriday ?? null);
-  // v6.36.0 — DEFAULT ON (Ron, S60). The mask is no longer a variant; it IS the
-  // model. Absent key => armed. ovPit=0 DISARMS (sandbox only) and is deliberately
-  // retained: it keeps the pre-fix universe reachable, so the v6.35.0 attribution
-  // pair stays re-runnable and a future DM rebuild has an oracle to validate against.
-  // Set UNCONDITIONALLY every run, same leak-proofing as _expFriGate.
-  _pitGate = !!(p.pointInTime ?? true);
-  _pitVis  = null;
+  _pitVis  = null; // rebuilt below every run
   // v7.6.1 — PINNED OPENING (embedded null). p.pin = {strike, expiry, entryDate,
   // entryPx}: open THAT contract on THAT date instead of selecting one, then run
   // the sim's own exit rules forward. p.pinExitOnly stops after the first close.
@@ -4542,21 +4505,9 @@ async function simulate(p) {
   // a later run's OPEN row could inherit a previous run's entry price.
   Object.values(DM.options).forEach(c => { delete c.entryPx; delete c.entryDate; delete c.entrySPY; });
 
-  // v6.12.0 — start-skip jitter (sandbox research key only; validated upstream).
-  // _simSpy is the sim's SPY window: identical reference to DM.spy at null
-  // (identity), or the rows on/after martStart + skipMonths when armed. DM is
-  // NEVER mutated — scan, banner, and mart tab always see the full mart. Every
-  // DM.spy reader inside simulate() uses _simSpy, including the yield window
-  // (credit annualizes over the jittered span, basis at the jittered start).
-  const _skipM = (p.skipMonths ?? null);
-  let _simSpy = DM.spy;
-  if (_skipM != null) {
-    const _j = new Date(DM.spy[0].date + 'T00:00:00');
-    _j.setMonth(_j.getMonth() + _skipM);
-    const _jStr = _j.toISOString().slice(0, 10);
-    _simSpy = DM.spy.filter(r => r.date >= _jStr);
-    if (!_simSpy.length) _simSpy = DM.spy; // defensive: empty window falls back to full (validation makes this unreachable on this mart)
-  }
+  // _simSpy is the sim's SPY window: the full mart (v7.14.12 — the ovSkipm start
+  // jitter is retired, so it is always DM.spy). Every DM.spy reader in simulate() uses it.
+  const _simSpy = DM.spy;
   _simSpyWin = _simSpy; // unconditional — no leak between runs
 
   // Auto-select initExpiry: first expiry >= 30d after (jittered) sim start
@@ -4585,16 +4536,8 @@ async function simulate(p) {
   });
   // v6.35.0 — mask derived AFTER _dmExpiryIndex is built (it iterates the index).
   // Fails LOUD: a silent fallback would run uncapped while the header claims capped.
-  if (_pitGate) {
-    _pitVis = buildPitMask();
-    logMsg('POINT-IN-TIME DM UNIVERSE \u2014 contracts visible only from the first collector pass that could reach them (' + Object.keys(_pitVis).length + ' keys, ladder ' + _uniCfg.otm.length + ' targets, horizon ' + _uniCfg.look + 'd)');
-  }
-  else {
-    // v6.36.0 — the disarmed path is now the exception and must announce itself.
-    // An uncapped run reaches expiries and strikes live could never buy; its
-    // numbers are NOT comparable to a published baseline.
-    logMsg('\u26a0 POINT-IN-TIME MASK DISARMED (ovPit=0) \u2014 PRE-FIX UNIVERSE: this run reaches contracts the live scan cannot. Not comparable to a published baseline.', 'err');
-  }
+  _pitVis = buildPitMask();
+  logMsg('POINT-IN-TIME DM UNIVERSE \u2014 contracts visible only from the first collector pass that could reach them (' + Object.keys(_pitVis).length + ' keys, ladder ' + _uniCfg.otm.length + ' targets, horizon ' + _uniCfg.look + 'd)');
   let premPnL = 0;
   // v7.10.0 — dividends: shares × per-share on each ex-date strictly after the start (bought on the start close)
   const _divStart = _pin ? _pin.entryDate : _simSpy[0].date;
@@ -4614,7 +4557,6 @@ async function simulate(p) {
   // as the v5.4.2 no-net-credit-candidate hold: close → hold long SPY → re-scan
   // daily until a candidate appears. Gate-0 execution path preserved exactly.
   let awaitingCandidate = false;
-  _scratchArmed = false; // v6.18.0 — initial entry: no buyback, scratch is meaningless
   if (_pin) {
     // v7.6.1 — pinned opening: the contract is GIVEN, not selected. Fail loud
     // on any gap; never substitute a neighbour (SPEC_conformance_tab §6.4).
@@ -4623,7 +4565,7 @@ async function simulate(p) {
     if (!_pinC) { logMsg(`✗ PIN: ${_pin.expiry} $${_pin.strike} C (${_pinTicker}) is not in the data mart — cannot open`, 'err'); return null; }
     buildDayMap(_pinC);
     if (!_pinC._dm[_pin.entryDate]) { logMsg(`✗ PIN: ${_pin.expiry} $${_pin.strike} C has no DM bar on ${_pin.entryDate} — cannot open`, 'err'); return null; }
-    if (_pitGate) {
+    {
       const _fv = _pitVis[_pitKey(_pinC.expiry, _pinC.strike)];
       if (_fv === undefined || _fv > _pin.entryDate) {
         pinNote = `point-in-time mask: collector first reaches this contract ${_fv === undefined ? 'never' : _fv}, after the ${_pin.entryDate} entry — the live scan sold it, so it is run anyway`;
@@ -4720,7 +4662,6 @@ async function simulate(p) {
       // v6.5.0 — no-candidate recovery (de-gated v5.4.2 machinery): re-scan
       // daily via INTL logic until a net-credit candidate exists.
       if (awaitingCandidate) {
-        _scratchArmed = false; // v6.18.0 — re-entry from flat: no buyback
       const reentryC = findNextContract(date, spy, dtePenaltyAnchor, entryDteMin_, null, entryCap_, 0, vix); // v6.4.0 — candidate side uses entry params
         if (reentryC) {
           curC = reentryC;
@@ -4883,7 +4824,6 @@ async function simulate(p) {
     // (v6.5.0 — the VIX-gated re-entry this note described is removed.)
 
     // ── Find next contract ──
-    _scratchArmed = !!deltaFired; // v6.18.0 — armed ONLY when the delta stop fired (co-fires included, delta-first parity)
     const next = findNextContract(date, spy, dtePenaltyAnchor, entryDteMin_,
       curC.expiry+'_'+curC.strike, entryCap_, isExp ? 0 : exitPxDecide_, vix); // v6.34.0 — the oppPick override went with the θ trigger // v6.4.0 — candidate side uses entry params (≡ trigger twins when unset)
     if (!next) {
@@ -5258,19 +5198,6 @@ async function runSimulation(opts) {
   const _ov = researchOverrides();
   const _ovKeys = Object.keys(_ov);
   if (_ovKeys.length) Object.assign(params, _ov);
-  // v6.11.0 — validate ovExpfri: only integers 1–4 arm the gate (F5 deliberately
-  // excluded per Ron's ruling — occasional 5th Fridays are ignored, not folded
-  // into F4). Invalid values are dropped LOUDLY, never silently half-applied.
-  if ('expiryFriday' in _ov && !(Number.isInteger(params.expiryFriday) && params.expiryFriday >= 1 && params.expiryFriday <= 4)) {
-    logMsg(`⚠ ovExpfri=${_ov.expiryFriday} invalid (must be integer 1–4) — filter NOT armed`, 'err');
-    delete params.expiryFriday;
-  }
-  // v6.12.0 — validate ovSkipm: only integers 1–12 arm the start-skip jitter.
-  // Invalid values are dropped LOUDLY, never silently half-applied.
-  if ('skipMonths' in _ov && !(Number.isInteger(params.skipMonths) && params.skipMonths >= 1 && params.skipMonths <= 12)) {
-    logMsg(`⚠ ovSkipm=${_ov.skipMonths} invalid (must be integer 1–12) — jitter NOT armed`, 'err');
-    delete params.skipMonths;
-  }
   // v7.6.1 — validate ovPin: malformed is dropped LOUDLY, never half-applied.
   if ('pin' in _ov && _ov.pin && _ov.pin.invalid != null) {
     logMsg(`⚠ ovPin=${_ov.pin.invalid} invalid (STRIKE,YYYY-MM-DD,YYYY-MM-DD[,PX]) — pin NOT armed`, 'err');
@@ -5285,31 +5212,9 @@ async function runSimulation(opts) {
   logMsg('Building lookups...');
   await yield_();
 
-  if (params.scratchRoll) logMsg(`⚠ SANDBOX VARIANT — SCRATCH ROLL ON DELTA STOPS: after a delta-fired exit the sim takes `
-  + `the SHORTEST-DATED contract that still funds the cover, instead of the highest adjusted yield. Decay-exit rolls are `
-  + `UNCHANGED. NOT PUBLISHED, not a baseline. Judge this on the DTE TRAJECTORY as well as yield — its purpose is escaping `
-  + `the far-dated ratchet, and the sim can neither be assigned nor run out of cash, so the benefit it targets is invisible `
-  + `to core yield.`, 'warn'); // v6.18.0
-logMsg(`Running — ${params.scratchRoll ? 'SCRATCH · ' : ''}${params.decayTrigger}% decay · ${params.dteFloor}d floor · Δ${params.deltaThreshold} · ${params.dtePenaltyAnchor}d penalty anchor · grace ${params.graceDays ?? 3}d${(params.defHorizon || 0) > 0 ? ` · defH ${params.defHorizon}d` : ''}${params.expiryFriday != null ? ` · expF${params.expiryFriday}` : ''}${params.skipMonths != null ? ` · skip ${params.skipMonths}mo` : ''}`);
+logMsg(`Running — ${params.decayTrigger}% decay · ${params.dteFloor}d floor · Δ${params.deltaThreshold} · ${params.dtePenaltyAnchor}d penalty anchor · grace ${params.graceDays ?? 3}d${(params.defHorizon || 0) > 0 ? ` · defH ${params.defHorizon}d` : ''}${params.expiryFriday != null ? ` · expF${params.expiryFriday}` : ''}${params.skipMonths != null ? ` · skip ${params.skipMonths}mo` : ''}`);
   const _ovStr = f => (f === 'pin' && _ov.pin && typeof _ov.pin === 'object') ? (_ov.pin.invalid != null ? 'INVALID' : `${_ov.pin.strike}/${_ov.pin.expiry}/${_ov.pin.entryDate}${_ov.pin.entryPx != null ? '/' + _ov.pin.entryPx : ''}`) : String(_ov[f]); // v7.6.2 — pin is an object, not a number
   if (_ovKeys.length) logMsg(`⚠ RESEARCH OVERRIDE (URL): ${_ovKeys.map(f => f + '=' + _ovStr(f)).join(' · ')} — NOT PUBLISHED · not a baseline`, 'err'); // v6.7.19 tripwire
-  // v6.11.0 — expiry cohort census: printed ONLY when ovExpfri was supplied
-  // (valid or not) so plain STD logs stay byte-identical to baseline. Verifies
-  // the Friday-only DM assumption empirically instead of trusting memory.
-  if ('expiryFriday' in _ov) {
-    const _cen = { 1:0, 2:0, 3:0, 4:0, 5:0, 0:0 };
-    getMartExpiries().forEach(e => { _cen[fridayOrdinal(e)]++; });
-    logMsg(`  expiry cohorts: F1 ${_cen[1]} · F2 ${_cen[2]} · F3 ${_cen[3]} · F4 ${_cen[4]} · F5 ${_cen[5]} · non-Fri ${_cen[0]}${_cen[0] ? ' ⚠ NON-FRIDAY EXPIRIES PRESENT' : ''}`);
-  }
-  // v6.12.0 — start-jitter diagnostic: printed ONLY when ovSkipm was armed, so
-  // plain STD logs stay byte-identical to baseline. Shows the effective window.
-  if (params.skipMonths != null) {
-    const _j = new Date(DM.spy[0].date + 'T00:00:00');
-    _j.setMonth(_j.getMonth() + params.skipMonths);
-    const _jStr = _j.toISOString().slice(0, 10);
-    const _jSpy = DM.spy.filter(r => r.date >= _jStr);
-    logMsg(`  start jitter: skipped ${params.skipMonths}mo — sim starts ${_jSpy.length ? _jSpy[0].date : 'NEVER (window empty!)'} (mart starts ${DM.spy[0].date}) · ${_jSpy.length} of ${DM.spy.length} SPY days`);
-  }
   await yield_();
 
   const result = await simulate(params);
@@ -5527,7 +5432,7 @@ const EXIT_ATTR_CYCLE_ROWS = true; // per-cycle forensic rows (spec default ON)
 // Takes an optional search string for harness testability.
 function researchOverrides(search) {
   const q = new URLSearchParams(search != null ? search : location.search);
-  const map = { ovDecay: 'decayTrigger', ovDelta: 'deltaThreshold', ovDefh: 'defHorizon', ovGrace: 'graceDays', ovScratch: 'scratchRoll', ovDte: 'dteFloor', ovEntrydte: 'entryDteMin', ovExpfri: 'expiryFriday', ovSkipm: 'skipMonths', ovPit: 'pointInTime', ovFill: 'fillAt' }; // v6.8.0/v6.8.2 — ovOtm deliberately omitted (percent-vs-fraction unit ambiguity; use the card) // v6.11.0 — ovExpfri 1–4: expiry-Friday cohort filter (sandbox-only, no card/axis) // v6.12.0 — ovSkipm 1–12: start-skip jitter (sandbox-only)
+  const map = { ovDecay: 'decayTrigger', ovDelta: 'deltaThreshold', ovDefh: 'defHorizon', ovGrace: 'graceDays', ovDte: 'dteFloor', ovEntrydte: 'entryDteMin', ovFill: 'fillAt' }; // v6.8.0/v6.8.2 — ovOtm deliberately omitted (percent-vs-fraction unit ambiguity; use the card) // v7.14.12 — ovScratch, ovExpfri, ovSkipm and ovPit retired (Ron, S75)
   const ov = {};
   for (const k of Object.keys(map)) {
     if (!q.has(k)) continue;
@@ -5713,15 +5618,6 @@ function logExitAttribution(result) {
   }
 }
 
-// ── v6.18.0 · SCRATCH ROLL ON DELTA STOPS (SIM CHANGE, sandbox-only) ──
-// Ron's S44 question: after a delta stop, take the SHORTEST-DATED contract that still funds the
-// cover (the near edge of the feasible set) instead of the richest one. CONDITIONAL by design —
-// decay-exit rolls keep the incumbent ranker, so this touches only ~26% of rolls. Its purpose is
-// NOT yield: it is escape from the LEAP ratchet at the moment live trading gets into trouble, and
-// that benefit is INVISIBLE to core yield because the sim can neither be assigned nor run out of
-// cash. Read the DTE trajectory and the yield cost together, not the yield alone.
-let _scratchGate = null;   // null/0 = OFF (incumbent, byte-identical)
-let _scratchArmed = false; // set per call site: true only on a delta-fired roll
 
 function _dteAtEntry(c) { // v6.16.0 — DTE the cycle was ENTERED at; data was always in the cycle record, never printed
   try {
