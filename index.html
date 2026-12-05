@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.9</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.10</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -807,7 +807,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.9';
+const APP_VERSION = 'v7.14.10';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -3861,8 +3861,13 @@ function _confRender(results) {
     return `<span style="${o0}${res(e)}">${e.tag || ''}${usdTxt(e)}</span>`; }).join('<br>'); // v7.10.21 — result colour + $ // v7.10.19 — stack, don't widen
   results.forEach(x => { if (x.sim && x.note) notes.push(`<span style="${amber}">\u26a0 ${x.sim.entryDate} ${_confContract(x.sim.strike, x.sim.expiry)}: ${x.note}</span>`); });
   const stk = 'position:sticky;left:0;background:var(--surface);z-index:1;'; // v7.10.19 — date column held while scrolling
-  let html = `<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table style="border-collapse:collapse;width:100%;font-family:var(--mono);font-size:10px;"><thead><tr>
-    <th style="${th}${stk}">date</th><th style="${th}">sim trigger</th><th style="${th}">sim buy</th><th style="${th}">sim sell</th><th style="${th}">live trigger</th><th style="${th}">live buy</th><th style="${th}">live sell</th></tr></thead><tbody>`;
+  // v7.14.10 — the grid scrolls in its own box; the panel above it stays put (Ron, S75).
+  // Column headers pin to the top, DATE to the left; the corner cell sits over both.
+  // border-collapse drops a sticky cell's border, so the header rule is an inset shadow.
+  const thT = th + 'position:sticky;top:0;background:var(--surface);z-index:2;box-shadow:inset 0 -1px 0 var(--border);';
+  const thC = thT + 'left:0;z-index:3;';
+  let html = `<div style="overflow:auto;max-height:60vh;-webkit-overflow-scrolling:touch;overscroll-behavior:auto;"><table style="border-collapse:collapse;width:100%;font-family:var(--mono);font-size:10px;"><thead><tr>
+    <th style="${thC}">date</th><th style="${thT}">sim trigger</th><th style="${thT}">sim buy</th><th style="${thT}">sim sell</th><th style="${thT}">live trigger</th><th style="${thT}">live buy</th><th style="${thT}">live sell</th></tr></thead><tbody>`;
   axis.slice().reverse().forEach(d => {   // v7.9.4 — newest date on top (Ron, S71)
     const e = ev[d];
     const anySim = e && (e.sb.length || e.ss.length), anyLive = e && (e.lb.length || e.ls.length);
