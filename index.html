@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.8</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.9</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -410,7 +410,10 @@ select.display-box { cursor:pointer; outline:none; }
       <div class="chart-panel">
         <div class="chart-header" style="display:flex;justify-content:space-between;align-items:center;">
           <span class="chart-title">Activity — sim vs live, cycle by cycle</span>
-          <span id="conf-status" style="font-family:var(--mono);font-size:9px;color:var(--muted);"></span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span id="conf-status" style="font-family:var(--mono);font-size:9px;color:var(--muted);"></span>
+            <button id="conf-run-btn" onclick="_confLive=null;_confRan=false;renderConfTab();" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;background:var(--surface2);border:1px solid var(--border);border-radius:3px;color:var(--muted);padding:3px 10px;cursor:pointer;">⟳ Reload</button><!-- v7.14.9 — moved to the title bar (Ron, S75); refetch the blotter, re-run -->
+          </div>
         </div>
         <div style="font-family:var(--mono);font-size:9px;color:var(--muted);margin:4px 0 10px;line-height:1.5;">Era pins the first live entry under the current model (on or after POLICY_REGIME_2) by contract and date; the sim opens it at its own DM price and selects forward on its own. YTD and ALL lay the standard run beside every live trade in the window, unpinned. One row per trading date, newest first, every price that side's actual. Reads only.</div>
         <div id="conf-body"></div>
@@ -804,7 +807,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.8';
+const APP_VERSION = 'v7.14.9';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -3658,7 +3661,6 @@ async function renderConfTab() {
     `
     <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px;font-family:var(--mono);font-size:10px;">
       <span style="color:var(--muted);"><span style="color:var(--accent);">${_confWin === 'era' ? 'Era' : _confWin === 'ytd' ? 'YTD ' + _ytdYear() : 'ALL'}</span> \u00b7 set by the window buttons above \u00b7 ${_wn ? _wn + ' \u00b7 ' + _cw.live.length + ' live cycle' + (_cw.live.length !== 1 ? 's' : '') + ' in window' : `pin ${_confStart} \u00b7 ${_confContract(first.strike, first.expiry)} (first live entry under the current model, POLICY_REGIME_2 ${POLICY_REGIME_2}) \u00b7 sim selects forward on its own \u00b7 ${n} live cycle${n !== 1 ? 's' : ''} in window`}</span>
-      <button class="btn btn-primary" id="conf-run-btn" style="height:24px;padding:0 12px;font-size:9px;" onclick="_confLive=null;_confRan=false;renderConfTab();">\u21bb reload &amp; run</button><!-- v7.6.8 — one button: refetch the blotter, re-run -->
     </div>
     <div id="conf-econ" style="margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border);font-family:var(--mono);font-size:10px;color:var(--muted);">Roll Economics \u2014 computing with the run\u2026</div><!-- v7.9.9 -->
     <div id="conf-table" style="font-family:var(--mono);font-size:10px;color:var(--muted);">${_confLive.skipped.length ? '<span style="color:#e0a020;">\u26a0 ' + _confLive.skipped.length + ' live row(s) skipped: orphan cover or no sell leg.</span>' : ''}</div>`;
@@ -10353,6 +10355,7 @@ async function impStatement(commit) {
     st.textContent = '✓ imported';
     $('imp-files').value = '';
     await renderPerfPanel(true); // v7.14.8 — statement line + LIVE cards re-read the ledger (Ron, S75)
+    _confLive = null; _confRan = false; renderConfTab(); // v7.14.9 — Activity re-reads the new rows too
   } catch (e) {
     _impRender('✗ ' + (commit ? 'import stopped — ' : 'cannot import — ') + e.message, L, null, false);
     st.textContent = '✗ ' + (commit ? 'import stopped' : 'blocked');
