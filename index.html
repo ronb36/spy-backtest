@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.7</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.8</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -369,12 +369,11 @@ select.display-box { cursor:pointer; outline:none; }
         <div style="display:flex;gap:6px;align-items:center;">
           <span id="perf-status" style="font-family:var(--mono);font-size:9px;color:var(--muted);"></span>
           <button onclick="renderPerfPanel(true)" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;background:var(--surface2);border:1px solid var(--border);border-radius:3px;color:var(--muted);padding:3px 10px;cursor:pointer;">⟳ Refresh</button>
-          <label style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;background:var(--surface2);border:1px solid var(--accent);border-radius:3px;color:var(--accent);padding:3px 10px;cursor:pointer;">⬆ Upload statement<input type="file" id="imp-files" accept=".csv" multiple onchange="impStatement(false)" style="display:none;"></label><!-- v7.10.10 — import lives on the statement line -->
+          <label style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;background:var(--surface2);border:1px solid var(--accent);border-radius:3px;color:var(--accent);padding:3px 10px;cursor:pointer;"><span id="imp-btn">⬆ Upload statement</span><input type="file" id="imp-files" accept=".csv" multiple onchange="impStatement(false)" style="display:none;"></label><!-- v7.10.10 — import lives on the statement line -->
           <button id="perf-exp" onclick="resExport('account_activity', 'perf-exp')" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;background:var(--surface2);border:1px solid var(--border);border-radius:3px;color:var(--muted);padding:3px 10px;cursor:pointer;">⬇️ Export data</button>
         </div>
       </div>
       <div id="perf-body" style="padding:2px 10px 6px;"></div>
-      <div style="padding:0 10px;"><span id="imp-status" style="font-family:var(--mono);font-size:9px;color:var(--muted);"></span></div><!-- v7.10.10 — Statement Import output -->
       <div id="imp-basis" style="padding:0 10px 6px;font-family:var(--mono);font-size:9px;color:var(--muted);"></div>
       <div id="imp-results" style="padding:0 10px 10px;"></div>
     </div>
@@ -805,7 +804,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.7';
+const APP_VERSION = 'v7.14.8';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -10205,8 +10204,28 @@ async function _legsWriteTicket(t) {
 // ═══════════════════════════════════════════════════════════════════════
 
 
+// v7.14.8 — the import's state rides on the ⬆ Upload statement button (Ron, S75);
+// the grey status line under the statement is retired. A finished state reverts
+// to the idle label after resetMs; a blocked state stays until the next upload.
+let _impBtnT = null;
+function _impBtn(txt, col, resetMs) {
+  const s = $('imp-btn'); if (!s) return;
+  clearTimeout(_impBtnT);
+  s.textContent = txt || '\u2b06 Upload statement';
+  const lab = s.parentElement, c = col || 'var(--accent)';
+  if (lab) { lab.style.color = c; lab.style.borderColor = c; }
+  if (resetMs) _impBtnT = setTimeout(() => _impBtn(), resetMs);
+}
+
 async function impStatement(commit) {
-  const st = $('imp-status'), host = $('imp-results');
+  const host = $('imp-results');
+  const st = { set textContent(v) { /* v7.14.8 — routed to the button */
+    if (v === 'validating\u2026' || v === 'importing\u2026') _impBtn(v, 'var(--muted)');
+    else if (v === '\u2713 validated \u2014 nothing written yet') _impBtn('\u2713 validated \u2014 confirm below', 'var(--green)');
+    else if (v === '\u2713 nothing to import') _impBtn(v, 'var(--muted)', 4000);
+    else if (v === '\u2713 imported') _impBtn(v, 'var(--green)', 4000);
+    else if (String(v).startsWith('\u2717')) _impBtn(v, 'var(--red)');
+    else _impBtn(); } };
   const files = $('imp-files').files;
   if (!files || !files.length) { st.textContent = 'no file selected'; host.innerHTML = ''; return; }
   st.textContent = commit ? 'importing…' : 'validating…';
@@ -10333,6 +10352,7 @@ async function impStatement(commit) {
       L.concat(P), null, false, b.publishable);
     st.textContent = '✓ imported';
     $('imp-files').value = '';
+    await renderPerfPanel(true); // v7.14.8 — statement line + LIVE cards re-read the ledger (Ron, S75)
   } catch (e) {
     _impRender('✗ ' + (commit ? 'import stopped — ' : 'cannot import — ') + e.message, L, null, false);
     st.textContent = '✗ ' + (commit ? 'import stopped' : 'blocked');
@@ -10346,8 +10366,8 @@ function _impRender(head, L, note, canConfirm, canPublish) {
     + '<div style="color:' + (head.startsWith('✗') ? 'var(--red)' : 'var(--accent)') + ';margin-bottom:4px;">' + head + '</div>'
     + L.map(([c, s]) => '<div style="color:' + col[c] + ';">' + s + '</div>').join('')
     + (note ? '<div style="color:var(--muted);margin-top:6px;">' + note + '</div>' : '')
-    + (canConfirm ? '<div style="margin-top:10px;">' + btn('impStatement(true)', '✓ Confirm import', 'var(--green)')
-      + btn("$('imp-files').value='';$('imp-results').innerHTML='';$('imp-status').textContent='cancelled'", 'Cancel', 'var(--border)') + '</div>' : '')
+    + (canConfirm ? '<div style="margin-top:10px;">' + btn("this.disabled=true;this.style.opacity='.5';impStatement(true)", '✓ Confirm import', 'var(--green)')
+      + btn("$('imp-files').value='';$('imp-results').innerHTML='';_impBtn()", 'Cancel', 'var(--border)') + '</div>' : '')
     + (canPublish ? '<div style="margin-top:10px;">' + btn('impPublishBasis()', '⬆ Publish basis → roll_params.json', 'var(--accent)') + '</div>' : '')
     + '</div>';
 }
