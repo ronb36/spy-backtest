@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.10</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.11</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -807,7 +807,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.10';
+const APP_VERSION = 'v7.14.11';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -1302,15 +1302,6 @@ function toggleVar(v, forceOff) {
   onConfigChanged();
 }
 
-// ── Debug param override helpers ───────────────────────────────────────────
-// Allow temporarily overriding individual STD params in Debug mode without
-// touching roll_params.json. All overrides cleared on every Debug toggle.
-
-const _debugParamMeta = {
-  decay:   { label:'Decay Trigger',   key:'decayTrigger',     min:1,    max:99,  step:1,     parse: v => parseFloat(v) },
-  dte:     { label:'DTE Min',       key:'dteFloor',         min:7,    max:90,  step:1,     parse: v => parseInt(v) },
-  delta:   { label:'Delta Threshold', key:'deltaThreshold',   min:0.05, max:0.95,step:0.025, parse: v => parseFloat(v) },
-};
 
 function anySweepActive() {
   return Object.values(_sweepVars).some(Boolean);
@@ -1715,17 +1706,6 @@ const WF_ERA_START = '2026-07-21'; // v6.15.2 — RE-PINNED (Ron, S44): the era 
 // are refined — "as this develops we will always be making refinements". Registered ONCE. audit_snapshot rows each
 // carry published_params, so any policy sub-cohort can be recovered from the data without re-pinning the ledger.
 let _wfOptDate = null; // roll_params 'optimized' date captured at load — amber tell if it ever postdates the pin
-const _wfIsoD = d => { const m = (d || '').match(/^(\d{2})\/(\d{2})\/(\d{2})$/); return m ? '20' + m[3] + '-' + m[1] + '-' + m[2] : (d || ''); }; // local copy, blotter precedent (v6.7.9)
-function _wfEraSplit(rows, hints) { // policy-scoped counters are era-scoped: pre-boundary rows describe the OLD machine (Lucas critique)
-  const era = [], prior = [];
-  (rows || []).forEach(r => {
-    let iso = null;
-    if (r && r.trade_date) iso = _wfIsoD(String(r.trade_date));
-    else { const t = _resRowTs(r, hints); if (t) iso = t.toISOString().slice(0, 10); }
-    (iso && iso >= WF_ERA_START ? era : prior).push(r);
-  });
-  return { era, prior };
-}
 // ── v6.20.0/1 · Common-window performance — §3 (S48 spec, S49 build + grid respec;
 // replaces the conformance instrument — retired S48, revival ≈Q1–Q2 2027;
 // _wfAuditCycles/_wfLiveYield/_wfSimRef/_confGapColor pulled with it, and
@@ -1784,13 +1764,9 @@ let   _perfRange = 'era';                                       // v7.6.10 — '
 // why a cash walk over it could never foot. Normalized shape: {iso, cls, symbol,
 // quantity, amount, cash_balance, occ_seq}; ticket-basis rows (no cash balance)
 // are not statement facts and are excluded.
-async function sbGetLiveLegs() {
-  const res = await fetch(`${SB_URL}/${ACT_TABLE}?select=*&order=trade_date.asc,occ_seq.asc&limit=1000`, { headers: _sbHeaders });
-  if (!res.ok) throw new Error('live_legs read failed: ' + res.status);
-  const rows = await res.json();
-  if (rows.length === 1000) throw new Error('live_legs hit the 1000-row window \u2014 raise the limit or paginate');
-  return rows;
-}
+// v7.14.11 — one reader of the ledger table (sbGetActivity, 2,000-row guard); was a
+// second copy with a 1,000-row guard.
+async function sbGetLiveLegs() { return sbGetActivity(); } // hoisted, like the function it replaces
 // v7.10.0 — SPY dividend schedule: ledger (Fidelity) + fixed pre-statement list.
 const _SPY_DIV_FIXED = [ // v7.10.1 — PUBLISHED per-share, ex-date basis, every quarter from the sim start; the ledger overrides within 2%
   { ex: '2024-09-20', ps: 1.7455 }, { ex: '2024-12-20', ps: 1.9655 }, { ex: '2025-03-21', ps: 1.6955 },
@@ -1958,13 +1934,6 @@ function _ticketExtBlock(trades, lEnd) {
   return null;
 }
 let _perfBuilt = false; // v6.24.0 — lazy once per load; ⟳ forces re-fetch
-function _perfRngPaint() { // v7.6.10 — ALL / YTD pill state
-  const on = 'background:var(--accent);border:1px solid var(--accent);color:#fff;', off = 'background:var(--surface2);border:1px solid var(--border);color:var(--muted);';
-  const a = $('perf-rng-all'), y = $('perf-rng-ytd');
-  if (a) a.style.cssText += ';' + (_perfRange === 'all' ? on : off);
-  if (y) { y.style.cssText += ';' + (_perfRange === 'ytd' ? on : off);
-           y.textContent = 'YTD ' + _ytdYear(); }   // v7.6.27 — the pill names its year
-}
 // v7.10.2 — LIVE card row (SPEC sim-live panels §3). Same formulas as the sim.
 function _liveCardData(x) {
   const { ledger, book, liveCyc, toIso, S, L, flows, gain, intP, yP } = x;
@@ -2095,7 +2064,7 @@ async function _cwinHtml(opts) { // v7.9.9 — opts.part: 'statement' (Activity)
   let trades, ledger;
   try { const [t, legs] = await Promise.all([sbGetActivity(), sbGetLiveLegs()]); trades = t; ledger = _legsLedger(legs); } // v7.6.16 — live_legs is the ledger
   catch (e) { return '<div style="color:var(--red);">\u2717 ' + e.message + '</div>'; }
-  if (!ledger.length) return '<div style="color:var(--red);">\u2717 live_legs has no statement rows \u2014 run the statement import</div>';
+  if (!ledger.length) return '<div style="color:var(--red);">\u2717 ' + ACT_TABLE + ' has no statement rows \u2014 run the statement import</div>';
 
   const money = v => (v < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US');
   // v7.6.14 — END ANCHOR = the last imported ledger row (what the last statement
@@ -2390,13 +2359,6 @@ async function _cwinHtml(opts) { // v7.9.9 — opts.part: 'statement' (Activity)
     + sub;
 }
 
-function _resRowTs(row, hints) {
-  for (const h of (hints || []).concat(['ts','created_at','timestamp','date','day','trade_date'])) {
-    if (row && row[h]) { const d = new Date(row[h]); if (!isNaN(d)) return d; }
-  }
-  if (row && typeof row.id === 'string') { const m = row.id.match(/_(\d{13})$/); if (m) return new Date(+m[1]); }
-  return null;
-}
 // v6.7.16 — ET calendar-day age for DATE-ONLY feeds (Ron's Monday diagnosis:
 // UTC-midnight parse + fractional round showed Friday data as "4d ago" on
 // Monday afternoon — a false STALE every Monday before the 6 PM cron).
@@ -2957,51 +2919,6 @@ function _evalWedge(live) {
   };
 }
 
-// v7.10.25 — reprice the sim's decay exits at the trigger price (read-only; fire rules unchanged)
-// v7.10.26 — one cycle's decay buy-back repriced at the trigger. Returns null when it cannot be priced.
-function _trigFillCycle(c, maps, theta) {
-  const tv0 = c.entryTv;
-  let bar = null;
-  if (DM && DM.options) { const k = DM.options[buildScanTicker(c.expiry, c.strike)]; if (k) { buildDayMap(k); bar = k._dm[c.exitDate] || null; } }
-  if (!(tv0 > 0) || !bar || c.exitSPY == null || c.entryPx == null || c.exitPx == null) return null;
-  const intr = Math.max(0, c.exitSPY - c.strike);
-  const sRow = maps.spyMap[c.exitDate];
-  const itm = intr > 0 || (sRow && sRow.h != null && sRow.h > c.strike);
-  const P = intr + tv0 * (1 - theta);
-  let fill = P, kind = 'trigger';
-  if (bar.o != null && bar.o <= P) { fill = bar.o; kind = 'open'; }
-  if (bar.l != null && fill < bar.l) { fill = bar.l; kind += '\u2192clamped'; }
-  if (bar.h != null && fill > bar.h) { fill = bar.h; kind += '\u2192clamped'; }
-  const dPx = c.entryPx - c.exitPx;
-  const k = Math.abs(dPx) > 0.005 && c.pnl != null ? Math.round(c.pnl / (dPx * 100)) : 6;
-  const pnl2 = (c.entryPx - fill) * 100 * k;
-  const decBar = c.exitDecayPct, decFill = (tv0 - Math.max(0, fill - intr)) / tv0 * 100;
-  return { date: c.exitDate, strike: c.strike, expiry: c.expiry, barPx: c.exitPx, fill: fill, kind: kind, itm: itm,
-           decBar: decBar, decFill: decFill, pnl: c.pnl, pnl2: pnl2, v: bar.v, k: k, oO: bar.o, oC: bar.c };
-}
-// v7.10.27 — the roll's new sale, moved to the same moment as the repriced buy-back. nx = the next cycle
-//   (the short opened that day). Returns { ok:false, why } when it cannot be priced (the sale stays on the bar).
-function _trigSaleLeg(c, nx, r) {
-  if (!nx) return { ok: false, why: 'open' };   // the new short is the still-open position (no cycle record)
-  if (nx._nextDay) return { ok: false, why: 'nextday' }; // v7.10.28 — sold on a later day: not the same moment
-  if (nx.isInitial || nx.entryDate !== c.exitDate || nx.entryPx == null) return { ok: false, why: 'nomatch' };
-  let b2 = null;
-  if (DM && DM.options) { const t2 = DM.options[buildScanTicker(nx.expiry, nx.strike)]; if (t2) { buildDayMap(t2); b2 = t2._dm[nx.entryDate] || null; } }
-  if (!b2 || b2.o == null) return { ok: false, why: 'nobar' };
-  let s2, how;
-  if (/^open/.test(r.kind)) { s2 = b2.o; how = 'open'; }
-  else {
-    const den = (r.oO != null && r.oC != null) ? r.oO - r.oC : 0;
-    if (b2.c == null || Math.abs(den) < 0.02) return { ok: false, why: 'flat' };
-    const f = Math.min(1, Math.max(0, (r.oO - r.fill) / den));
-    s2 = b2.o + (b2.c - b2.o) * f; how = 'ratio';
-  }
-  if (b2.l != null && s2 < b2.l) s2 = b2.l;
-  if (b2.h != null && s2 > b2.h) s2 = b2.h;
-  const d2 = nx.exitPx != null ? nx.entryPx - nx.exitPx : 0;
-  const k2 = Math.abs(d2) > 0.005 && nx.pnl != null ? Math.round(nx.pnl / (d2 * 100)) : r.k;
-  return { ok: true, how: how, sale: nx.entryPx, s2: s2, delta: (s2 - nx.entryPx) * 100 * k2, strike: nx.strike, expiry: nx.expiry };
-}
 // v7.10.27 — the cycle that opened when c closed (the roll's new short), or null
 const _TRIG_SALE_WHY = { open: 'still-open short', nextday: 're-entry next day', nomatch: 'no matching cycle', nobar: 'no DM bar', flat: 'old contract flat' };
 function _trigNextCycle(list, i) {
@@ -3009,27 +2926,6 @@ function _trigNextCycle(list, i) {
   for (let j = i + 1; j < list.length && j <= i + 2; j++) if (list[j].entryDate === c.exitDate) return list[j];
   return list[i + 1] ? { _nextDay: true } : null; // v7.10.28 — a later cycle exists but opened on another day
 }
-function _evalTrigFill(live, sim, maps) {
-  const theta = STD.decayTrigger / 100;
-  const rows = [], unpriced = [];
-  const sim2 = sim.map(function (c) {
-    if (_confSimType(c.reason) !== 'decay') return c;
-    const r = _trigFillCycle(c, maps, theta);
-    if (!r) { unpriced.push(c.exitDate); return c; }
-    rows.push(r);
-    return Object.assign({}, c, { pnl: r.pnl2 });
-  });
-  // v7.10.27 — both legs: the sale delta lands on the next cycle (the short that the roll opened)
-  const sim3 = sim2.map(function (c) { return Object.assign({}, c); });
-  sim.forEach(function (c, i) {
-    const r = rows.find(function (x) { return x.date === c.exitDate && x.strike === c.strike && _confSimType(c.reason) === 'decay'; });
-    if (!r) return;
-    r.sale = _trigSaleLeg(c, _trigNextCycle(sim, i), r);
-    if (r.sale.ok) sim3[i + (sim[i + 1] && sim[i + 1].entryDate === c.exitDate ? 1 : 2)].pnl += r.sale.delta;
-  });
-  return { rows: rows, unpriced: unpriced, dec2: _evalGapDecomp(live, sim2), dec3: _evalGapDecomp(live, sim3), theta: theta * 100 };
-}
-// v7.10.26 — the same repricing over the FULL standard run (lifetime), summary only
 
 // ══ v7.13.0 — DELTA AT THE TRIGGER (read-only; SPEC delta trigger-level fills) ══════════════════════
 function _dtSolveS(strike, days, vix, th) { // SPY level where the sim's defense-frame delta = th (bisection)
@@ -3145,76 +3041,6 @@ function _evalRenderDeltaTrig(live, sim, full, maps, dec) {
   logMsg('      fire rules, dates and contracts unchanged \u00b7 SPY open\u2192high is a proxy for the moment (spec \u00a73) \u00b7 a repriced sim would re-fit (m7.8.0)', '');
 }
 
-function _evalRenderTrigFillAll(full, maps) {
-  if (!full || !Array.isArray(full.cycles) || !full.cycles.length) { logMsg('  DECAY AT THE TRIGGER \u00b7 LIFETIME   the full run returned no cycles', ''); return; }
-  const theta = STD.decayTrigger / 100;
-  const m = function (v) { return (v < 0 ? '\u2212$' : '+$') + Math.abs(Math.round(v)).toLocaleString('en-US'); };
-  let n = 0, un = 0, opens = 0, itm = 0, b = 0, t = 0, decB = 0, decF = 0, nd = 0;
-  let sd = 0, sOpen = 0, sRatio = 0, sUn = {}, sOpenD = 0, sRatioD = 0; // v7.10.27 — sale leg
-  full.cycles.forEach(function (c, i) {
-    if (c.isInitial || _confSimType(c.reason) !== 'decay') return;
-    const r = _trigFillCycle(c, maps, theta);
-    if (!r) { un++; return; }
-    const sl = _trigSaleLeg(c, _trigNextCycle(full.cycles, i), r);
-    if (sl.ok) { sd += sl.delta; if (sl.how === 'open') { sOpen++; sOpenD += sl.delta; } else { sRatio++; sRatioD += sl.delta; } }
-    else sUn[sl.why] = (sUn[sl.why] || 0) + 1;
-    n++; b += r.pnl; t += r.pnl2;
-    if (/^open/.test(r.kind)) opens++;
-    if (r.itm) itm++;
-    if (r.decBar != null) { decB += r.decBar; decF += r.decFill; nd++; }
-  });
-  logMsg('  DECAY AT THE TRIGGER \u00b7 LIFETIME   the same repricing over the full standard run ('
-       + (full.coreStart || '?') + ' \u2192 ' + (full.coreEnd || '?') + ', ' + (full.coreCycleCount || '?') + ' core cycles) \u00b7 read-only', '');
-  logMsg('    decay exits repriced ' + n + (un ? ' \u00b7 unpriced ' + un + ' (no bar/TV)' : '') + ' \u00b7 ' + opens + ' filled at the open \u00b7 ' + itm + ' ITM-approx'
-       + (nd ? ' \u00b7 mean decay at exit ' + (decB / nd).toFixed(1) + '% at the bar \u2192 ' + (decF / nd).toFixed(1) + '% at the fill' : ''), '');
-  logMsg('    decay pool ' + m(b) + ' \u2192 ' + m(t) + ' (' + m(t - b) + ')', '');
-  if (full.coreSum != null && full.coreYld != null && full.coreSum > 0) {
-    const cs2 = full.coreSum + (t - b);
-    logMsg('    core credit ' + m(full.coreSum) + ' \u2192 ' + m(cs2) + ' \u00b7 core yield ' + full.coreYld.toFixed(1) + '% \u2192 ~'
-         + (full.coreYld * cs2 / full.coreSum).toFixed(1) + '% (scaled by the credit ratio \u2014 same capital and days; an estimate)', (t - b) < 0 ? '' : 'ok');
-  }
-  // v7.10.27 — BOTH LEGS: the new sale moved to the same moment (live rolls as one spread order)
-  const unTxt = Object.keys(sUn).map(function (k) { return sUn[k] + ' ' + (_TRIG_SALE_WHY[k] || k); }).join(', ');
-  logMsg('    BOTH LEGS   new sale at the same moment: ' + sOpen + ' at the new contract\u2019s open (' + m(sOpenD) + ') \u00b7 '
-       + sRatio + ' by move ratio (' + m(sRatioD) + ')' + (unTxt ? ' \u00b7 left on the bar: ' + unTxt : ''), '');
-  logMsg('    roll net (buy + sale) ' + m(b) + ' \u2192 ' + m(t + sd) + ' (' + m(t + sd - b) + ') \u00b7 buy leg ' + m(t - b) + ', sale leg ' + m(sd), '');
-  if (full.coreSum != null && full.coreYld != null && full.coreSum > 0) {
-    const cs3 = full.coreSum + (t - b) + sd;
-    logMsg('    core credit ' + m(full.coreSum) + ' \u2192 ' + m(cs3) + ' \u00b7 core yield ' + full.coreYld.toFixed(1) + '% \u2192 ~'
-         + (full.coreYld * cs3 / full.coreSum).toFixed(1) + '% both legs (scaled estimate; the sale leg lands on the next cycle)', '');
-  }
-  logMsg('    fire rules, dates and contracts unchanged \u2014 a repriced sim would re-fit its parameters (spec \u00a79); delta stops still at the bar', '');
-}
-function _evalRenderTrigFill(t, dec) {
-  const m = function (v) { return (v < 0 ? '\u2212$' : '+$') + Math.abs(Math.round(v)).toLocaleString('en-US'); };
-  logMsg('  DECAY AT THE TRIGGER   sim decay exits repriced at decay = ' + t.theta.toFixed(0) + '% (the published trigger) \u00b7 read-only \u00b7 fire rules, dates and contracts unchanged', '');
-  logMsg('    fill = intrinsic + entry TV \u00d7 (1 \u2212 ' + t.theta.toFixed(0) + '%); the OPEN if the contract opened at or through it \u2014 only prices the market offered \u00b7 BOTH LEGS: the new sale at the same moment (its open, or the move ratio)', '');
-  if (!t.rows.length) { logMsg('    no sim decay exits in the window' + (t.unpriced.length ? ' with a bar (' + t.unpriced.length + ' unpriced)' : ''), ''); return; }
-  let s1 = 0, s2 = 0;
-  t.rows.forEach(function (r) {
-    s1 += r.pnl; s2 += r.pnl2;
-    logMsg('    ' + r.date + '  ' + _confContract(r.strike, r.expiry) + '  bar $' + r.barPx.toFixed(2) + ' (decay ' + (r.decBar != null ? r.decBar.toFixed(1) : '?') + '%)'
-         + ' \u2192 ' + r.kind + ' $' + r.fill.toFixed(2) + ' (' + r.decFill.toFixed(1) + '%)  ' + m(r.pnl) + ' \u2192 ' + m(r.pnl2)
-         + (r.itm ? '  \u00b7 ITM: approx (SPY close intrinsic)' : '') + (r.v != null && r.v < 5 ? '  \u00b7 thin (v ' + r.v + ')' : ''), '');
-    if (r.sale && r.sale.ok) logMsg('               sale ' + _confContract(r.sale.strike, r.sale.expiry) + '  bar $' + r.sale.sale.toFixed(2) + ' \u2192 '
-         + (r.sale.how === 'open' ? 'open' : 'ratio') + ' $' + r.sale.s2.toFixed(2) + '  ' + m(r.sale.delta) + '  \u00b7 roll ' + m(r.pnl2 - r.pnl + r.sale.delta), '');
-    else if (r.sale) logMsg('               sale left on the bar (' + _TRIG_SALE_WHY[r.sale.why] + ')', '');
-  });
-  const opens = t.rows.filter(function (r) { return /^open/.test(r.kind); }).length;
-  logMsg('    decay pool: ' + m(s1) + ' at the bar \u2192 ' + m(s2) + ' at the trigger (' + m(s2 - s1) + ') \u00b7 n=' + t.rows.length
-       + ' \u00b7 ' + opens + ' filled at the open' + (t.unpriced.length ? ' \u00b7 ' + t.unpriced.length + ' unpriced (no bar/TV): ' + t.unpriced.join(', ') : ''), '');
-  const d2 = t.dec2, sh = function (d) { const a = Math.abs(d.mix) + Math.abs(d.sev); return a > 0 ? Math.round(Math.abs(d.sev) / a * 100) : 0; };
-  logMsg('    GAP at the trigger    ' + m(dec.gap) + ' \u2192 ' + m(d2.gap) + '  \u00b7 mix ' + m(dec.mix) + ' \u2192 ' + m(d2.mix)
-       + ' \u00b7 severity ' + m(dec.sev) + ' (' + sh(dec) + '%) \u2192 ' + m(d2.sev) + ' (' + sh(d2) + '%)', d2.gap < dec.gap ? 'ok' : '');
-  if (t.dec3) {
-    const d3 = t.dec3, sdT = t.rows.reduce(function (a, r) { return a + (r.sale && r.sale.ok ? r.sale.delta : 0); }, 0);
-    logMsg('    GAP both legs         ' + m(dec.gap) + ' \u2192 ' + m(d3.gap) + '  \u00b7 mix ' + m(dec.mix) + ' \u2192 ' + m(d3.mix)
-         + ' \u00b7 severity ' + m(dec.sev) + ' (' + sh(dec) + '%) \u2192 ' + m(d3.sev) + ' (' + sh(d3) + '%) \u00b7 sale leg ' + m(sdT), '');
-  }
-  const dl = d2.rows.find(function (r) { return r.pool === 'decay'; });
-  if (dl) logMsg('    decay mean: sim ' + m(dl.m.mean) + ' at the trigger vs live ' + m(dl.l.mean) + ' \u00b7 n ' + dl.m.n + ' / ' + dl.l.n
-       + ' \u00b7 live rolls deeper than the trigger (median reading ~11.6%), so live ABOVE the trigger-priced sim is expected', '');
-}
 
 function _evalRenderWedge(w, dec) {
   const se = function (s) { return (s.sd != null && s.n > 1) ? '\u00b1' + (s.sd / Math.sqrt(s.n)).toFixed(2) : 'n<2'; };
@@ -6120,22 +5946,6 @@ async function publishRollParams(p) {
   }
 }
 
-// ── v5.15.0 Robust Ranking (RANKING LAYER ONLY — sim untouched) ────────────
-// Robust score = median of core yields over the cell's DISTINCT-PATH
-// neighborhood: Chebyshev-1 in grid-index space over swept axes (±1 step per
-// axis — parameter-space perturbation equals one grid step, so scores are
-// RESOLUTION-DEPENDENT and comparable only across equal-step sweeps).
-// Photocopy collapse: neighbors with identical (rolls, yield, holdDays) are
-// one observation (S31 selection standard). axisMin = worst neighbor
-// differing in exactly ONE axis — the directional-cliff detector the plain
-// median masks (S32 paper-test finding: an 8-connected median absorbs a bad
-// adjacent row when the other axis has broad support).
-// Eligibility (S32 amendments): Δstop ≥ 1 (stop actually fires — stop-off
-// cells are survivorship artifacts on this tape, S31 finding 4) AND
-// n_distinct ≥ 4 (photocopy corroboration at grid corners produced n=2
-// "winners" in the paper test). Grid-edge cells are FLAGGED, not excluded —
-// boundary discipline (widen the sweep) still applies.
-function _median(a) { const s = a.slice().sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 
 
 function _rankParamStr(r) {
@@ -9673,13 +9483,6 @@ async function loadLiveBlotter() {
     renderLiveBlotter(trades);
     if (statusEl) {
       statusEl.textContent = 'Updated ' + new Date().toLocaleTimeString();
-      // v7.2.6 — a silent dual-write failure would mean a ticket exists in one
-      // table and not the other, which is exactly the divergence this release is
-      // meant to prevent. It says so on the blotter until the next clean write.
-      if (_legsDualWarn) {
-        statusEl.textContent += ' \u00b7 \u26a0 live_legs dual-write failed: ' + _legsDualWarn;
-        statusEl.style.color = '#e0a020';
-      }
     }
   } catch(e) {
     if (statusEl) { statusEl.textContent = 'Error: ' + e.message; statusEl.style.color = 'var(--red)'; }
@@ -9808,7 +9611,6 @@ function renderLiveBlotter(trades) { // v6.33.2 — dispatcher: Cycles default i
 // → option-leg match vs tickets → per-file tie-out. ZERO POSTs anywhere here;
 // the insert path is v6.22.1. Unknown actions HARD-FLAG, never silently classed.
 
-const _impState = { rows: [], reconGaps: [] }; // v6.22.3 — was referenced undeclared in v6.22.2 (builder falsification)
 
 function _impParseCsvText(text) { // quoted-field CSV state machine → array of arrays
   const rows = []; let row = [], field = '', q = false;
@@ -10073,11 +9875,7 @@ function _legsCloseGroups(spyLegs, protection) {
 // v7.2.4 — read live_legs back as parse-shaped rows so the SAME assembler runs on
 // both sides of the parallel run. A second assembler would be a second truth.
 async function legsGetFromTable() {
-  const res = await fetch(`${SB_URL}/${ACT_TABLE}?order=trade_date.asc,occ_seq.asc&limit=2000`,
-    { headers: _sbHeaders });
-  if (!res.ok) throw new Error('live_legs read failed: ' + res.status);
-  const rows = await res.json();
-  if (rows.length === 2000) throw new Error('live_legs hit the 2000-row window — truncation can never hide');
+  const rows = await sbGetActivity(); // v7.14.11 — the one reader
   return { rows, shaped: rows.map(r => ({
     date: r.trade_date, cls: r.cls, symbol: r.symbol,
     quantity: r.quantity, price: r.price, commission: r.commission, fees: r.fees,
@@ -10095,7 +9893,6 @@ async function legsGetFromTable() {
 // live_trades, so this can only ADD information. The §7 convert path picks these
 // rows up when the statement lands — its first real exercise, since until now
 // there were zero ticket rows in the table.
-let _legsDualWarn = null;
 
 function _tktRowId(date, cls, sym, n) {
   return 'tkt_' + _legsFnv32([date, cls, sym || '', n || 0].join('|'));
@@ -10529,7 +10326,6 @@ async function appendTicket(tradeObj) { // v7.10.11 — was appendLiveTrade
   // ticket and must throw into the ticket path like any other save error. (v7.2.6
   // swallowed it, correctly, while live_trades was the authority.)
   const n = await _legsWriteTicket(tradeObj);
-  _legsDualWarn = null;
   if (!n) throw new Error('ticket produced no legs — nothing was written');
   console.log(ACT_TABLE + ' ticket write: ' + n + ' leg(s) for ' + tradeObj.trade_date);
 }
