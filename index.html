@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.12</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.13</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -807,7 +807,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.12';
+const APP_VERSION = 'v7.14.13';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -6620,7 +6620,7 @@ let _eraPinRun = null;         // v7.10.4 — the evaluation's pinned run (Era s
 let _ERA_START = null;         // v7.10.2 — first live entry on/after POLICY_REGIME_2 (set by the statement/live loader)
 function _eraStart() { return _ERA_START || POLICY_REGIME_2; }
 let _summaryCtx    = null;    // last result, so the toggle re-renders without a re-run
-let _cardBasis = 'real';      // v7.10.7 — 'real' | 'ann' · the SIM and LIVE card rows · default Realized (Ron)
+let _cardBasis = 'ann';       // v7.10.7 — 'real' | 'ann' · the SIM and LIVE card rows · default Annual (Ron, v7.14.13)
 let _liveCardLast = null;     // v7.10.7 — last live card data, so the toggle re-renders without a reload
 function setCardBasis(b) {
   if (b !== 'real' && b !== 'ann') return;
@@ -6738,7 +6738,7 @@ function renderSummary(r) {
           + `color:${_cardBasis === b ? 'var(--accent)' : 'var(--muted)'};">${lbl}</button>`;
         wrap.innerHTML = `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">` // v7.10.8 — Era · YTD · ALL
           + btn('era', 'Era') + btn('ytd', 'YTD ' + _ytdYear()) + btn('all', 'ALL')
-          + `<span style="display:flex;gap:6px;margin-left:auto;">` + bb('real', 'Realized') + bb('ann', 'Annual') + `</span>`
+          + `<span style="display:flex;gap:6px;margin-left:auto;">` + bb('ann', 'Annual') + bb('real', 'Realized') + `</span>`
           + `<span style="font-family:var(--mono);font-size:9px;color:var(--muted);flex-basis:100%;">`
           + (_summaryWindow === 'all' ? `sim ${r.coreCycleCount != null ? r.coreCycleCount : '—'} core cycles · all time · current model applied back over history` + (_cardBasis === 'real' ? ' · realized' : ' · annualized (simple)')
              : _isY ? `sim ${_ytd.n} ${_summaryWindow === 'era' ? '' : 'core '}cycles · ${_ytd.start} → ${_ytd.end} (${_ytd.days}d)` + (_summaryWindow === 'era' ? ' · current model · ' + (_ytd.pinned ? 'pinned run' : 'STD run (pin pending)') : ' · current model applied back over history') + (_cardBasis === 'real' ? ' · realized for the period' : ' · annualized (simple)')
