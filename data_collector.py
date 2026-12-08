@@ -1,5 +1,21 @@
 """
-SPY Backtest Data Collector — v2.3.6 (Supabase)
+SPY Backtest Data Collector — v2.3.7 (Supabase)
+
+v2.3.7 — SPY 24x5 DATING (S75, Foundation §6.40). From Sunday 12/06 SPY
+trades overnight, and Polygon's SPY daily bar is now stamped at the START of
+its 24x5 session (the evening before), so bar_date() filed Monday 12/07's bar
+as 2026-12-06 while option and VIX bars stayed on 12/07 (prices were the
+regular session: c = the official $721.14). Three changes:
+(1) bar_date() dates a bar by the day it CLOSES: a bar that starts at or
+after 17:00 ET belongs to the next date (the v2.3.6 ES rule). Bars stamped at
+ET midnight — options, VIX, and all SPY history — are unchanged.
+(2) Weekend guard: a SPY/VIX bar that still lands on a Saturday or Sunday is
+NOT written; the log and the push say "⚠ SPY weekend date".
+(3) Official-close check (warning only): the latest SPY row's close is
+compared with Polygon /v1/open-close/SPY/{date}; the push reports ✓ or ⚠ with
+both figures. Nothing is overwritten.
+One-time cleanup is manual: after the first v2.3.7 run writes 2026-12-07,
+delete the mis-dated 2026-12-06 spy_daily row.
 
 v2.3.6 — ET-ANCHORED DATES (S72, Foundation §6.23 — the UTC-literal class).
 The §6.23 check came back CLEAN: the Railway cron is `0 22 * * 1-5` UTC =
@@ -107,7 +123,7 @@ from zoneinfo import ZoneInfo
 
 ET = ZoneInfo("America/New_York")
 
-COLLECTOR_VERSION = "2.3.6"
+COLLECTOR_VERSION = "2.3.7"
 
 # ── Credentials ────────────────────────────────────────────────────────────
 POLYGON_KEY   = os.environ["POLYGON_KEY"]
@@ -154,8 +170,43 @@ def today_et():
 
 
 def bar_date(t_ms):
-    """v2.3.6 — Polygon daily-bar timestamp (ms) → its ET trading date."""
-    return datetime.fromtimestamp(t_ms / 1000, tz=ET).strftime("%Y-%m-%d")
+    """v2.3.6 — Polygon daily-bar timestamp (ms) → its ET trading date.
+    v2.3.7 — dated by the day the bar CLOSES: a bar starting at/after 17:00 ET
+    (SPY's 24x5 session opens the evening before) belongs to the next date.
+    Bars stamped at ET midnight are unchanged."""
+    _t = datetime.fromtimestamp(t_ms / 1000, tz=ET)
+    return (_t.date() + timedelta(days=1 if _t.hour >= 17 else 0)).strftime("%Y-%m-%d")
+
+
+WEEKEND_SKIPS = []   # v2.3.7 — (table, date) bars refused for a Sat/Sun date
+
+
+def _is_weekend(dt_iso):
+    return date.fromisoformat(dt_iso).weekday() >= 5
+
+
+def check_official_close(dt_iso, dm_close):
+    """v2.3.7 — compare the stored SPY close with Polygon's official daily
+    open/close for that date. Warning only; returns one push line."""
+    try:
+        url = (f"https://api.polygon.io/v1/open-close/SPY/{dt_iso}"
+               f"?adjusted=true&apiKey={POLYGON_KEY}")
+        r = requests.get(url, timeout=15)
+        if r.status_code != 200:
+            log(f"  ⚠ official close {dt_iso}: HTTP {r.status_code} — not checked")
+            return f"SPY close {dt_iso}: official check unavailable (HTTP {r.status_code})"
+        off = r.json().get("close")
+        if off is None:
+            log(f"  ⚠ official close {dt_iso}: no close in response — not checked")
+            return f"SPY close {dt_iso}: official check unavailable"
+        if abs(float(off) - float(dm_close)) <= 0.005:
+            log(f"  ✓ SPY close {dt_iso} ${float(dm_close):.2f} = official")
+            return f"✓ SPY close {dt_iso} = official ${float(off):.2f}"
+        log(f"  ⚠ SPY close {dt_iso}: DM ${float(dm_close):.2f} ≠ official ${float(off):.2f}")
+        return f"⚠ SPY close {dt_iso}: DM ${float(dm_close):.2f} ≠ official ${float(off):.2f}"
+    except Exception as e:
+        log(f"  ⚠ official close {dt_iso}: {e} — not checked")
+        return f"SPY close {dt_iso}: official check failed"
 
 
 def today_str():
@@ -351,6 +402,10 @@ def append_spy_vix(start, end):
     new_spy, refresh_spy = [], []
     for r in spy_raw:
         dt = bar_date(r["t"])
+        if _is_weekend(dt):                                        # v2.3.7
+            WEEKEND_SKIPS.append(("spy_daily", dt))
+            log(f"  ⚠ SPY bar dated {dt} (weekend) — NOT written")
+            continue
         row = {"date": dt, "o": r["o"], "h": r["h"],
                "l": r["l"], "c": r["c"], "v": r.get("v", 0)}
         if dt not in existing_spy:
@@ -367,6 +422,10 @@ def append_spy_vix(start, end):
     new_vix, refresh_vix = [], []
     for r in vix_raw:
         dt = bar_date(r["t"])
+        if _is_weekend(dt):                                        # v2.3.7
+            WEEKEND_SKIPS.append(("vix_daily", dt))
+            log(f"  ⚠ VIX bar dated {dt} (weekend) — NOT written")
+            continue
         row = {"date": dt, "c": round(r["c"], 2)}
         if dt not in existing_vix:
             new_vix.append(row)
@@ -822,6 +881,9 @@ if __name__ == "__main__":
     spy_rows = sb_select("spy_daily", select="date,c",
                          filters={"order": "date.desc", "limit": "1"})
     current_spy = spy_rows[0]["c"] if spy_rows else 550.0
+    # v2.3.7 — the latest stored close against the official daily close
+    close_line = (check_official_close(spy_rows[0]["date"], spy_rows[0]["c"])
+                  if spy_rows else None)
 
     # v2.3.1: snapshot option_days watermark BEFORE Phase 3 fills tickers
     wm_rows = sb_select("option_days", select="date",
@@ -882,6 +944,9 @@ if __name__ == "__main__":
         f"YLD {yld_count} days → {max(yld_dates) if yld_dates else '—'}\n"
         f"OPT {opt_days} days → {opt_last or '—'}\n"
         f"{integrity_line}\n"
+        + (f"{close_line}\n" if close_line else "")             # v2.3.7
+        + ("".join(f"⚠ SPY weekend date: {t} {d} not written\n" for t, d in WEEKEND_SKIPS)
+           if WEEKEND_SKIPS else "")
         + (f"{run_warn}\n" if run_warn else "") +                # v2.3.6
         f"\n"
         f"Options:\n"
