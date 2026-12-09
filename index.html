@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.13</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.14</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -807,7 +807,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.13';
+const APP_VERSION = 'v7.14.14';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -1993,6 +1993,32 @@ function _liveCardData(x) {
   } catch (e) { out.dd = null; out.ddErr = e.message; }
   return out;
 }
+// v7.14.14 — RETIREMENT SHEET INPUTS (Ron, S75): the two assumptions the Roth
+// conversion plan reads, from the model. SPY: total return (dividends added, as the
+// SPY TR benchmark) over the WHOLE data mart, annualized COMPOUND (the sheet compounds
+// it for 25 years). Covered-call yield: the Era LIVE Core Roll Yield, annual basis —
+// the LIVE card's own figure. Printed once per load, from the Era pass; reads only.
+let _retireLogged = false;
+function _logRetireInputs(d) {
+  if (_retireLogged || _perfRange !== 'era' || !d || d.yld == null) return;
+  _retireLogged = true;
+  try {
+    const sp = (DM && DM.spy) ? DM.spy : [], f = sp[0], l = sp[sp.length - 1];
+    logMsg('');
+    logMsg('RETIREMENT SHEET INPUTS — Roth conversion plan, Summary B12 (SPY) / B13 (covered-call)');
+    if (f && l && f.c > 0) {
+      const dps = (_SPY_DIVS || []).filter(x => x.ex > f.date && x.ex <= l.date).reduce((a, x) => a + x.ps, 0);
+      const dd = Math.max(1, Math.round((new Date(l.date + 'T00:00:00Z') - new Date(f.date + 'T00:00:00Z')) / 86400000));
+      const tr = (l.c + dps) / f.c, cagr = (Math.pow(tr, 365 / dd) - 1) * 100;
+      logMsg('  SPY annual return   ' + cagr.toFixed(1) + '%  · total return ' + f.date + ' \u2192 ' + l.date + ' (' + dd + 'd, '
+        + (dd / 365).toFixed(1) + ' yrs) · ' + ((tr - 1) * 100 >= 0 ? '+' : '') + ((tr - 1) * 100).toFixed(1) + '% incl. $' + dps.toFixed(2)
+        + '/sh dividends · $' + f.c.toFixed(2) + ' \u2192 $' + l.c.toFixed(2) + ' · annualized compound');
+    } else logMsg('  SPY annual return   n/a — data mart not loaded');
+    logMsg('  Covered-call yield  ' + d.yld.toFixed(1) + '%  · LIVE Core Roll Yield · Era ' + d.start + ' \u2192 ' + (d.end || '\u2014')
+      + ' (' + d.days + 'd) · ' + d.n + ' closed cycles · annual, simple (the LIVE card)');
+    logMsg('  Reads only. The sheet changes only when Ron asks: Claude names the cells and old/new values first.');
+  } catch (e) { logMsg('RETIREMENT SHEET INPUTS: ' + e.message); }
+}
 function _annD(sum, days) { // v7.14.3 — Core Roll Credit at an annual rate (simple, × 365 / days)
   return (sum == null || !days) ? null : sum * 365 / days;
 }
@@ -2257,8 +2283,9 @@ async function _cwinHtml(opts) { // v7.9.9 — opts.part: 'statement' (Activity)
     const spyE  = _cAt(E), dpsE = (_SPY_DIVS || []).filter(x => x.ex > S.d && x.ex <= E).reduce((a, x) => a + x.ps, 0);
     const bhRetE = (spy0 && spyE) ? ((spyE + dpsE) / spy0 - 1) * 100 : null;
     const bhAnnE = bhRetE != null ? (_per ? bhRetE : bhRetE / spanE * 365) : null;
-    try { _renderLiveCards(_liveCardData({ trades, ledger, book: _book0, liveCyc, toIso, S, L: { d: E, amt: _card.amt }, flows, gain: gainE, intP, yP: yPE, spanP: spanE, bhAnn: bhAnnE, per: _per,
-                                           provAfter: _card.prov ? L.d : null, provN: _card.n, extBlk: _card.blk })); }
+    try { const _lcd = _liveCardData({ trades, ledger, book: _book0, liveCyc, toIso, S, L: { d: E, amt: _card.amt }, flows, gain: gainE, intP, yP: yPE, spanP: spanE, bhAnn: bhAnnE, per: _per,
+                                           provAfter: _card.prov ? L.d : null, provN: _card.n, extBlk: _card.blk });
+          _renderLiveCards(_lcd); _logRetireInputs(_lcd); }
     catch (e) { const g = $('live-grid'); if (g) g.innerHTML = '<div style="font-family:var(--mono);font-size:10px;color:var(--red);">\u2717 live cards: ' + e.message + '</div>'; }
     return ctx;
   }
