@@ -14,11 +14,11 @@
   "costBasis": 742.4833,
   "sharesHeld": 600,
   "basisAsOf": "2026-08-12",
-  "shortStrike": 720,
+  "shortStrike": 705,
   "shortExpiry": "2027-04-16",
-  "entryDate": "2026-12-10",
-  "entrySpy": 716.3,
-  "coverPrice": 29.53,
-  "sellPrice": 32.54,
-  "netPremium": 3.01
+  "entryDate": "2026-12-11",
+  "entrySpy": 703.8,
+  "coverPrice": 27.3,
+  "sellPrice": 36.19,
+  "netPremium": 8.89
 }
