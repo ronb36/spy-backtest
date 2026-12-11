@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.14</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.15</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -807,7 +807,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.14';
+const APP_VERSION = 'v7.14.15';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -9171,9 +9171,10 @@ async function confirmTrade() {
     _bannerLive.cover = null; // v6.4.10 — live quote belonged to the OLD contract; new leg shows DM†/— until next scan
     updateInitPosition();
 
-    statusEl.textContent = '\u2713 Published \u2014 position updated';
-    statusEl.style.color = 'var(--green)';
-    btn.textContent = '\u2713 Done';
+    // v7.14.15 — staged button (Ron, S75): every stage on the button, Done LAST
+    // (was set here, before the ticket row and the audit were written). The small
+    // print carries warnings/errors (and Retry) only.
+    btn.textContent = 'Saving ticket\u2026';
 
     // v7.10.11 — the ticket's legs → ACT_TABLE, then the audit snapshot.
     try {
@@ -9198,6 +9199,7 @@ async function confirmTrade() {
         note:           'ticket v6.32.0'
       };
       await appendTicket(ticket);
+      btn.textContent = 'Writing audit\u2026';   // v7.14.15
 
       // v6.1.0 — audit_snapshot writes: the ONLY audit path (Ron S33; scans never write).
       // Runs only after the ticket's legs are written. Failures never block the trade.
@@ -9213,19 +9215,21 @@ async function confirmTrade() {
       };
       try {
         await writeAuditRecords(ticket.id, _auditInfo);
-        statusEl.textContent = '\u2713 Published \u00b7 position updated \u00b7 audit written';
+        btn.textContent = '\u2713 Done';   // v7.14.15 — Done only after the audit lands
       } catch (aErr) {
         _pendingAudit = { tradeId: ticket.id, info: _auditInfo };
         statusEl.innerHTML = '\u26a0 Trade saved; audit write failed: ' + aErr.message.replace(/</g, '&lt;')
           + ' <button onclick="retryAuditWrite()" style="font-family:var(--mono);font-size:9px;padding:3px 10px;border-radius:3px;border:1px solid var(--yellow);background:transparent;color:var(--yellow);cursor:pointer;">Retry</button>';
         statusEl.style.color = 'var(--yellow)';
-        btn.textContent = '\u2713 Done';
+        btn.textContent = '\u26a0 Saved \u2014 audit failed';   // v7.14.15
         return; // keep the modal open so Retry is reachable
       }
     } catch(liveErr) {
       console.warn('Ticket write failed:', liveErr.message); // v7.10.11
-      statusEl.textContent = '\u2713 Published \u00b7 \u26a0 ' + ACT_TABLE + ' write failed (audit skipped): ' + liveErr.message;
+      statusEl.textContent = '\u26a0 ' + ACT_TABLE + ' write failed (audit skipped): ' + liveErr.message;
       statusEl.style.color = 'var(--yellow)';
+      btn.textContent = '\u26a0 Published \u2014 ticket not saved';   // v7.14.15
+      return; // v7.14.15 — keep the modal open: the warning was auto-closed after 1.2s
     }
 
     // v6.34.2 — was: runRollScan(). The position strip is already updated
@@ -9240,7 +9244,7 @@ async function confirmTrade() {
     statusEl.textContent = '\u2717 ' + e.message;
     statusEl.style.color = 'var(--red)';
     btn.disabled = false;
-    btn.textContent = 'Confirm \u0026 Publish';
+    btn.textContent = '\u2717 Failed \u2014 tap to retry';   // v7.14.15
   }
 }
 
@@ -10349,7 +10353,8 @@ async function retryAuditWrite() {
       await writeAuditRecords(_pendingAudit.tradeId, _pendingAudit.info);
     }
     _pendingAudit = null;
-    if (st) { st.textContent = '\u2713 audit written'; st.style.color = 'var(--green)'; }
+    if (st) { st.textContent = ''; }   // v7.14.15 — success shows on the button
+    const _rb = document.getElementById('trade-confirm-btn'); if (_rb) _rb.textContent = '\u2713 Done';
     setTimeout(() => { // v6.34.2 — was: runRollScan(); the retry writes audit rows, it does not change the menu's answer
       closeTradeModal();
       clearScanSurface('Position updated \u2014 prior candidates retired (priced against the covered leg). Re-scan when you want a fresh menu.');
@@ -10414,7 +10419,7 @@ async function confirmCoverOnly() {
   if (!_coCloseReason)          { statusEl.textContent = 'Select a close reason — it drives P-L1 attribution.'; statusEl.style.color='var(--red)'; return; } // v6.15.0
 
   const btn = $('co-confirm-btn');
-  btn.disabled = true; btn.textContent = 'Publishing...';
+  btn.disabled = true; btn.textContent = 'Saving ticket\u2026';   // v7.14.15 — staged button
   statusEl.textContent = '';
 
   try {
@@ -10452,6 +10457,7 @@ async function confirmCoverOnly() {
       triggerThreshold: _trigMetrics(_coCloseReason).t
     };
     await appendTicket(trade);
+    btn.textContent = 'Closing audit\u2026';   // v7.14.15
 
     // v6.15.0 — close the open audit row. THE S44 GAP: this path never did, so a cover-only
     // close left the row open for the next roll ticket to patch with the WRONG date/reason.
@@ -10469,6 +10475,7 @@ async function confirmCoverOnly() {
       statusEl.style.color = 'var(--yellow)';
     }
 
+    btn.textContent = 'Publishing\u2026';   // v7.14.15
     // v6.7.12 — STEP 2 (was missing): publish the FLAT position to roll_params
     // (mirrors the roll ticket's GH PUT; merge-spread preserves all params).
     try {
@@ -10501,8 +10508,7 @@ async function confirmCoverOnly() {
     // statusEl.textContent back onto itself, which destroys innerHTML — so the
     // audit-failure Retry button (8381) was wiped before the user could reach it.
     const _coWarned = (statusEl.textContent || '').startsWith('\u26a0');
-    if (!_coWarned) { statusEl.textContent = '\u2713 Published'; statusEl.style.color = 'var(--green)'; }
-    btn.textContent = '✓ Done';
+    btn.textContent = _coWarned ? '\u26a0 Saved \u2014 see note' : '\u2713 Done';   // v7.14.15 — Done last; success no longer echoed in the small print
     // v6.32.1 — roll-path parity (7525): on a warning branch the modal STAYS OPEN.
     // The unconditional 900ms auto-close destroyed every amber notice this path can
     // raise — 'roll_params NOT published (no PAT)', 'publish failed', 'audit close
@@ -10513,7 +10519,7 @@ async function confirmCoverOnly() {
   } catch(e) {
     statusEl.textContent = '✗ ' + e.message;
     statusEl.style.color = 'var(--red)';
-    btn.disabled = false; btn.textContent = 'Confirm & Publish';
+    btn.disabled = false; btn.textContent = '\u2717 Failed \u2014 tap to retry';   // v7.14.15
   }
 }
 
@@ -10569,7 +10575,7 @@ async function confirmManualEntry() {
   }
 
   const btn = $('me-confirm-btn');
-  btn.disabled = true; btn.textContent = 'Publishing...';
+  btn.disabled = true; btn.textContent = 'Saving ticket\u2026';   // v7.14.15 — staged button
   statusEl.textContent = '';
 
   try {
@@ -10590,14 +10596,12 @@ async function confirmManualEntry() {
       trigger:        trigger || null
     };
     await _legsWriteTicket(trade); // v7.7.2 — legs to ACT_TABLE (was live_trades only: manual entries never reached the ledger)
-    statusEl.textContent = '✓ Saved';
-    statusEl.style.color = 'var(--green)';
-    btn.textContent = '✓ Done';
+    btn.textContent = '✓ Done';   // v7.14.15 — success on the button only
     setTimeout(() => { closeManualEntryModal(); loadLiveBlotter(); showTab('live'); }, 900);
   } catch(e) {
     statusEl.textContent = '✗ ' + e.message;
     statusEl.style.color = 'var(--red)';
-    btn.disabled = false; btn.textContent = 'Save Entry';
+    btn.disabled = false; btn.textContent = '\u2717 Failed \u2014 tap to retry';   // v7.14.15
   }
 }
 
