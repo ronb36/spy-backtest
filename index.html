@@ -224,7 +224,7 @@ select.display-box { cursor:pointer; outline:none; }
   <h1 style="font-size:22px;font-weight:600;margin-bottom:4px;">Backtest &amp; Roll Optimizer</h1>
   <div style="font-size:13px;color:var(--muted);margin-bottom:6px;" id="data-status">Loading data mart...</div>
   <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
-    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.15</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-family:var(--mono);font-size:12px;color:var(--text);">v7.14.16</div><button id="sandbox-chip" style="display:none;font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid #e0a020;background:rgba(224,160,32,.08);color:#e0a020;cursor:default;">SANDBOX</button><button id="debug-btn" onclick="toggleDebug()" style="font-family:var(--mono);font-size:9px;letter-spacing:.08em;padding:3px 10px;border-radius:3px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--muted);">Debug</button></div>
   </div>
 
   <!-- Live Position -->
@@ -807,7 +807,7 @@ function _etToday() {
 }
 
 // ── State ──────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v7.14.15';
+const APP_VERSION = 'v7.14.16';
 // ── v7.4.0 · THREE VERSION NAMESPACES (S67, Ron) ────────────────────────────
 // APP_VERSION   — the page: display, plumbing, cosmetics. Bumps freely.
 // MODEL_VERSION — SIM SEMANTICS ONLY: trigger tests, the scoring basis,
@@ -2005,7 +2005,7 @@ function _logRetireInputs(d) {
   try {
     const sp = (DM && DM.spy) ? DM.spy : [], f = sp[0], l = sp[sp.length - 1];
     logMsg('');
-    logMsg('RETIREMENT SHEET INPUTS — Roth conversion plan, Summary B12 (SPY) / B13 (covered-call)');
+    logMsg('RETIREMENT SHEET INPUTS — data mart only · Roth conversion plan, Summary F6 (SPY return) / F7 (covered-call income)'); // v7.14.16 — cells moved (S75 layout); data-mart reading, not a sheet write
     if (f && l && f.c > 0) {
       const dps = (_SPY_DIVS || []).filter(x => x.ex > f.date && x.ex <= l.date).reduce((a, x) => a + x.ps, 0);
       const dd = Math.max(1, Math.round((new Date(l.date + 'T00:00:00Z') - new Date(f.date + 'T00:00:00Z')) / 86400000));
@@ -3718,14 +3718,14 @@ function _confRender(results) {
   const thT = th + 'position:sticky;top:0;background:var(--surface);z-index:2;box-shadow:inset 0 -1px 0 var(--border);';
   const thC = thT + 'left:0;z-index:3;';
   let html = `<div style="overflow:auto;max-height:60vh;-webkit-overflow-scrolling:touch;overscroll-behavior:auto;"><table style="border-collapse:collapse;width:100%;font-family:var(--mono);font-size:10px;"><thead><tr>
-    <th style="${thC}">date</th><th style="${thT}">sim trigger</th><th style="${thT}">sim buy</th><th style="${thT}">sim sell</th><th style="${thT}">live trigger</th><th style="${thT}">live buy</th><th style="${thT}">live sell</th></tr></thead><tbody>`;
+    <th style="${thC}">date</th><th style="${thT}">sim trigger</th><th style="${thT}">sim sell</th><th style="${thT}">sim buy</th><th style="${thT}">live trigger</th><th style="${thT}">live sell</th><th style="${thT}">live buy</th></tr></thead><tbody>`; // v7.14.16 — SELL before BUY on both sides (Ron, S75: the sale is the core trade)
   axis.slice().reverse().forEach(d => {   // v7.9.4 — newest date on top (Ron, S71)
     const e = ev[d];
     const anySim = e && (e.sb.length || e.ss.length), anyLive = e && (e.lb.length || e.ls.length);
     const rowStyle = '', dateStyle = ''; // v7.10.20 — plain dates, no dimming (Ron)
     const prior = d < POLICY_REGIME_2;
     html += `<tr style="${rowStyle}"><td style="${td}${dateStyle}${stk}">${d}${prior ? ` <span style="${amber}">prior</span>` : ''}${d > lastDm ? ` <span style="${amber}">no DM</span>` : ''}</td>`
-      + (e ? `<td style="${td}">${cell(e.sb, 'stag', e.lb)}</td><td style="${td}">${cell(e.sb, 'cpx', null, d)}</td><td style="${td}">${cell(e.ss, 'cpx', null, d)}</td><td style="${td}">${cell(e.lb, 'ltag', e.sb)}</td><td style="${td}">${cell(e.lb, 'cpx', null, d)}</td><td style="${td}">${cell(e.ls, 'cpx', null, d)}</td>`
+      + (e ? `<td style="${td}">${cell(e.sb, 'stag', e.lb)}</td><td style="${td}">${cell(e.ss, 'cpx', null, d)}</td><td style="${td}">${cell(e.sb, 'cpx', null, d)}</td><td style="${td}">${cell(e.lb, 'ltag', e.sb)}</td><td style="${td}">${cell(e.ls, 'cpx', null, d)}</td><td style="${td}">${cell(e.lb, 'cpx', null, d)}</td>`
            : `<td style="${td}"></td>`.repeat(6))
       + '</tr>';
   });
